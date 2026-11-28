@@ -5,6 +5,7 @@ public sealed class LoginUser
     public int Id { get; set; }
     public required string Username { get; set; }
     public required string Password { get; set; }
+    public bool IsActive { get; set; }
     public DateTime Createdate { get; set; }
     public DateTime Updatedate { get; set; }
     public string? Createby { get; set; }

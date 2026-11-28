@@ -24,7 +24,7 @@ public sealed class LoginService : ILoginService
 
         string username = request.Username.Trim();
         LoginUser? user = await _loginRepository.FindByUsernameAsync(username, cancellationToken);
-        if (user is null || !_passwordHasher.Verify(request.Password, user.Password))
+        if (user is null || !user.IsActive || !_passwordHasher.Verify(request.Password, user.Password))
         {
             return null;
         }

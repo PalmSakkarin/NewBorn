@@ -1,18 +1,7 @@
 (function () {
     'use strict';
 
-    // Mock data only; edits remain in memory and aren't saved to the database.
-    var users = [
-        { id: 1, first: 'สมชาย', last: 'ใจดี', username: 'somchai.j', active: true, photo: null },
-        { id: 2, first: 'สมหญิง', last: 'รักษ์สุข', username: 'somying.r', active: true, photo: null },
-        { id: 3, first: 'วิชัย', last: 'พัฒนากุล', username: 'wichai.p', active: true, photo: null },
-        { id: 4, first: 'ปรียา', last: 'ศรีสวัสดิ์', username: 'preeya.s', active: false, photo: null },
-        { id: 5, first: 'อนันต์', last: 'มั่นคง', username: 'anan.m', active: true, photo: null },
-        { id: 6, first: 'มาลี', last: 'วงศ์ไทย', username: 'malee.w', active: true, photo: null },
-        { id: 7, first: 'ธนากร', last: 'เจริญสุข', username: 'thanakorn.c', active: false, photo: null },
-        { id: 8, first: 'กัลยา', last: 'แก้วมณี', username: 'kanlaya.k', active: true, photo: null }
-    ];
-    var nextId = 9;
+    var users = [];
     var query = '';
     var currentPage = 1;
     var pageSize = 10;
@@ -21,11 +10,40 @@
     var rowTemplate = document.getElementById('userRowTemplate');
     var emptyTemplate = document.getElementById('userEmptyTemplate');
     var detailTemplate = document.getElementById('userDetailTemplate');
+    var token = document.querySelector('input[name="__RequestVerificationToken"]');
 
-    function fullName(user) { return user.first + ' ' + user.last; }
+    function fullName(user) { return (user.firstName + ' ' + user.lastName).trim(); }
     function findUser(id) { return users.filter(function (user) { return user.id === id; })[0]; }
 
-    function updateList(scrollToTop) {
+    async function request(url, options) {
+        options = options || {};
+        options.headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+        if (token) options.headers.RequestVerificationToken = token.value;
+        var response = await fetch(url, options);
+        var body = null;
+        try { body = await response.json(); } catch (_) { }
+        if (!response.ok) throw new Error(body && body.message ? body.message : 'ดำเนินการไม่สำเร็จ');
+        return body;
+    }
+
+    async function loadUsers() {
+        try {
+            users = await request('/Users/data?q=' + encodeURIComponent(query));
+            updateList();
+        } catch (error) {
+            document.getElementById('uCount').textContent = error.message;
+        }
+    }
+
+    function paintAvatar(container, user) {
+        var image = container.querySelector('img');
+        var placeholder = container.querySelector('.ico');
+        image.hidden = !user.profileImage;
+        placeholder.hidden = !!user.profileImage;
+        if (user.profileImage) image.src = user.profileImage;
+    }
+
+    function updateList() {
         var key = query.trim().toLowerCase();
         var result = users.filter(function (user) {
             return (fullName(user) + ' ' + user.username).toLowerCase().indexOf(key) !== -1;
@@ -33,23 +51,23 @@
         var pageCount = Math.max(1, Math.ceil(result.length / pageSize));
         currentPage = Math.min(currentPage, pageCount);
         var start = (currentPage - 1) * pageSize;
-        var pageUsers = result.slice(start, start + pageSize);
         var rows = document.createDocumentFragment();
 
-        pageUsers.forEach(function (user, index) {
+        result.slice(start, start + pageSize).forEach(function (user, index) {
             var row = rowTemplate.content.firstElementChild.cloneNode(true);
-            var nameLink = row.querySelector('.un a');
+            var nameLink = row.querySelector('[data-edit]');
             var status = row.querySelector('[data-status]');
             row.querySelector('[data-row-number]').textContent = String(start + index + 1);
-            nameLink.textContent = fullName(user);
+            nameLink.textContent = fullName(user) || user.username;
             nameLink.dataset.edit = String(user.id);
             row.querySelector('[data-username]').textContent = user.username;
-            status.textContent = user.active ? 'ใช้งาน' : 'ปิดใช้งาน';
-            status.classList.add(user.active ? 'on' : 'off');
-            row.querySelector('.act[data-edit]').dataset.edit = String(user.id);
+            status.textContent = user.isActive ? 'ใช้งาน' : 'ปิดใช้งาน';
+            status.classList.add(user.isActive ? 'on' : 'off');
+            row.querySelector('[data-edit].act').dataset.edit = String(user.id);
             row.querySelector('[data-delete]').dataset.delete = String(user.id);
             row.querySelector('.act[data-edit]').setAttribute('aria-label', 'แก้ไข ' + fullName(user));
             row.querySelector('[data-delete]').setAttribute('aria-label', 'ลบ ' + fullName(user));
+            paintAvatar(row.querySelector('[data-avatar]'), user);
             rows.appendChild(row);
         });
 
@@ -59,33 +77,32 @@
             : 'ผู้ใช้ทั้งหมด ' + users.length + ' คน';
         document.getElementById('uWrap').hidden = result.length === 0;
         document.getElementById('uEmpty').replaceChildren();
-        if (result.length === 0) {
-            document.getElementById('uEmpty').appendChild(emptyTemplate.content.cloneNode(true));
-        }
+        if (result.length === 0) document.getElementById('uEmpty').appendChild(emptyTemplate.content.cloneNode(true));
         document.getElementById('pagination').hidden = result.length === 0;
         document.getElementById('pageInfo').textContent = 'หน้า ' + currentPage + ' / ' + pageCount;
         document.getElementById('previousPage').disabled = currentPage <= 1;
         document.getElementById('nextPage').disabled = currentPage >= pageCount;
-        if (scrollToTop) document.getElementById('uWrap').scrollTop = 0;
     }
 
     function showList() {
         detailPage.hidden = true;
         detailPage.replaceChildren();
         listPage.hidden = false;
-        updateList();
+        loadUsers();
     }
 
-    function deleteUser(user) {
+    async function deleteUser(user) {
         if (!user || !window.confirm('ต้องการลบผู้ใช้ ' + fullName(user) + ' ใช่หรือไม่?')) return;
-        users = users.filter(function (item) { return item.id !== user.id; });
-        updateList();
+        try {
+            await request('/Users/' + user.id, { method: 'DELETE' });
+            await loadUsers();
+        } catch (error) { window.alert(error.message); }
     }
 
     function renderDetail(user) {
         var draft = user
-            ? { first: user.first, last: user.last, username: user.username, active: user.active, photo: user.photo }
-            : { first: '', last: '', username: '', active: true, photo: null };
+            ? { firstName: user.firstName, lastName: user.lastName, username: user.username, isActive: user.isActive, profileImage: user.profileImage }
+            : { firstName: '', lastName: '', username: '', isActive: true, profileImage: null };
         detailPage.replaceChildren(detailTemplate.content.cloneNode(true));
         listPage.hidden = true;
         detailPage.hidden = false;
@@ -94,16 +111,23 @@
         var firstInput = detailPage.querySelector('#firstName');
         var lastInput = detailPage.querySelector('#lastName');
         var usernameInput = detailPage.querySelector('#username');
+        var passwordInput = detailPage.querySelector('#password');
+        var confirmPasswordInput = detailPage.querySelector('#confirmPassword');
         var activeInput = detailPage.querySelector('#isActive');
         var photoInput = detailPage.querySelector('#photoFile');
         var photoPreview = detailPage.querySelector('.profile-img');
         var photoPlaceholder = detailPage.querySelector('.profile-placeholder');
         var deletePhotoButton = detailPage.querySelector('#deletePhoto');
 
-        firstInput.value = draft.first;
-        lastInput.value = draft.last;
+        firstInput.value = draft.firstName;
+        lastInput.value = draft.lastName;
         usernameInput.value = draft.username;
-        activeInput.checked = draft.active;
+        activeInput.checked = draft.isActive;
+        passwordInput.placeholder = user && user.hasPassword ? 'มีรหัสผ่านอยู่แล้ว' : '';
+        confirmPasswordInput.placeholder = user && user.hasPassword ? 'กรอกรหัสผ่านใหม่เพื่อเปลี่ยน' : '';
+        detailPage.querySelector('#passwordHint').textContent = user
+            ? 'รหัสผ่านเดิมถูกเก็บแบบเข้ารหัส กรอกรหัสใหม่หากต้องการเปลี่ยน'
+            : 'อย่างน้อย 6 ตัวอักษร';
         paintPhoto();
         updateActiveText();
 
@@ -113,90 +137,63 @@
             var error = detailPage.querySelector('#photoError');
             if (!file) return;
             if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
-                error.textContent = 'ไฟล์ต้องเป็น JPG, PNG, WebP หรือ GIF';
-                photoInput.value = '';
-                return;
+                error.textContent = 'ไฟล์ต้องเป็น JPG, PNG, WebP หรือ GIF'; photoInput.value = ''; return;
             }
             if (file.size > 2 * 1024 * 1024) {
-                error.textContent = 'ไฟล์ใหญ่เกิน 2 MB';
-                photoInput.value = '';
-                return;
+                error.textContent = 'ไฟล์ใหญ่เกิน 2 MB'; photoInput.value = ''; return;
             }
             error.textContent = '';
             var reader = new FileReader();
-            reader.onload = function () { draft.photo = reader.result; paintPhoto(); };
+            reader.onload = function () { draft.profileImage = reader.result; paintPhoto(); };
             reader.onerror = function () { error.textContent = 'อ่านไฟล์รูปไม่สำเร็จ กรุณาลองอีกครั้ง'; };
             reader.readAsDataURL(file);
         });
         deletePhotoButton.addEventListener('click', function () {
-            draft.photo = null;
-            photoInput.value = '';
-            detailPage.querySelector('#photoError').textContent = '';
-            paintPhoto();
+            draft.profileImage = null; photoInput.value = ''; detailPage.querySelector('#photoError').textContent = ''; paintPhoto();
         });
         activeInput.addEventListener('change', updateActiveText);
         detailPage.querySelector('#detailBack').addEventListener('click', showList);
-        form.addEventListener('submit', function (event) {
+        form.addEventListener('submit', async function (event) {
             event.preventDefault();
             var first = firstInput.value.trim();
             var last = lastInput.value.trim();
             var username = usernameInput.value.trim();
+            var password = passwordInput.value;
+            var confirmPassword = confirmPasswordInput.value;
             var usernamePattern = /^[A-Za-z0-9._-]{3,20}$/;
-            var duplicate = users.some(function (item) {
-                return (!user || item.id !== user.id) && item.username.toLowerCase() === username.toLowerCase();
-            });
-            var usernameError = !usernamePattern.test(username)
-                ? 'ชื่อผู้ใช้ต้องมี 3-20 ตัว ใช้ได้เฉพาะ a-z 0-9 . _ -'
-                : duplicate ? 'ชื่อผู้ใช้นี้ถูกใช้แล้ว' : '';
-
+            var passwordError = password && password.length < 6 ? 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' : (!user && !password ? 'กรุณากรอกรหัสผ่าน' : '');
+            var confirmPasswordError = password !== confirmPassword ? 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน' : '';
+            var usernameError = !usernamePattern.test(username) ? 'ชื่อผู้ใช้ต้องมี 3-20 ตัว ใช้ได้เฉพาะ a-z 0-9 . _ -' : '';
             detailPage.querySelector('#firstError').textContent = first ? '' : 'กรอกชื่อก่อนบันทึก';
             detailPage.querySelector('#lastError').textContent = last ? '' : 'กรอกนามสกุลก่อนบันทึก';
             detailPage.querySelector('#usernameError').textContent = usernameError;
-            if (!first || !last || usernameError) return;
+            detailPage.querySelector('#passwordError').textContent = passwordError;
+            detailPage.querySelector('#confirmPasswordError').textContent = confirmPasswordError;
+            if (!first || !last || usernameError || passwordError || confirmPasswordError) return;
 
-            if (!user) {
-                user = { id: nextId++, photo: null };
-                users.unshift(user);
-            }
-            user.first = first;
-            user.last = last;
-            user.username = username;
-            user.active = activeInput.checked;
-            user.photo = draft.photo;
-            showList();
+            var payload = { firstName: first, lastName: last, username: username, password: password || null, confirmPassword: confirmPassword || null, isActive: activeInput.checked, profileImage: draft.profileImage };
+            try {
+                await request(user ? '/Users/' + user.id : '/Users', { method: user ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+                showList();
+            } catch (error) { window.alert(error.message); }
         });
 
         function paintPhoto() {
-            photoPreview.hidden = !draft.photo;
-            photoPlaceholder.hidden = !!draft.photo;
-            if (draft.photo) photoPreview.src = draft.photo;
-            deletePhotoButton.disabled = !draft.photo;
+            photoPreview.hidden = !draft.profileImage;
+            photoPlaceholder.hidden = !!draft.profileImage;
+            if (draft.profileImage) photoPreview.src = draft.profileImage;
+            deletePhotoButton.disabled = !draft.profileImage;
         }
 
         function updateActiveText() {
-            detailPage.querySelector('#activeText').textContent = activeInput.checked
-                ? 'บัญชีนี้เข้าสู่ระบบได้'
-                : 'บัญชีนี้ถูกปิดการใช้งาน';
+            detailPage.querySelector('#activeText').textContent = activeInput.checked ? 'บัญชีนี้เข้าสู่ระบบได้' : 'บัญชีนี้ถูกปิดการใช้งาน';
         }
     }
 
-    document.getElementById('uq').addEventListener('input', function (event) {
-        query = event.target.value;
-        currentPage = 1;
-        updateList();
-    });
-    document.getElementById('pageSize').addEventListener('change', function (event) {
-        pageSize = Number(event.target.value);
-        currentPage = 1;
-        updateList();
-    });
-    document.getElementById('previousPage').addEventListener('click', function () {
-        if (currentPage > 1) { currentPage--; updateList(true); }
-    });
-    document.getElementById('nextPage').addEventListener('click', function () {
-        currentPage++;
-        updateList(true);
-    });
+    document.getElementById('uq').addEventListener('input', function (event) { query = event.target.value; currentPage = 1; loadUsers(); });
+    document.getElementById('pageSize').addEventListener('change', function (event) { pageSize = Number(event.target.value); currentPage = 1; updateList(); });
+    document.getElementById('previousPage').addEventListener('click', function () { if (currentPage > 1) { currentPage--; updateList(); } });
+    document.getElementById('nextPage').addEventListener('click', function () { currentPage++; updateList(); });
     document.getElementById('uAdd').addEventListener('click', function () { renderDetail(null); });
     document.getElementById('uList').addEventListener('click', function (event) {
         var edit = event.target.closest('[data-edit]');
@@ -205,5 +202,5 @@
         if (remove) { event.preventDefault(); deleteUser(findUser(Number(remove.dataset.delete))); }
     });
 
-    updateList();
+    loadUsers();
 })();

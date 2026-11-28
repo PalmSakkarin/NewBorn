@@ -18,7 +18,7 @@ public sealed class LoginRepository : ILoginRepository
     {
         const string sql = """
             SELECT TOP (1)
-                Id, Username, Password, Createdate, Updatedate,
+                Id, Username, Password, IsActive, Createdate, Updatedate,
                 Createby, Updateby, Createdateutc, Updatedateutc
             FROM dbo.[User]
             WHERE 1=1 AND Username = @Username;
@@ -40,12 +40,13 @@ public sealed class LoginRepository : ILoginRepository
             Id = reader.GetInt32(0),
             Username = reader.GetString(1),
             Password = reader.GetString(2),
-            Createdate = reader.GetDateTime(3),
-            Updatedate = reader.GetDateTime(4),
-            Createby = reader.IsDBNull(5) ? null : reader.GetString(5),
-            Updateby = reader.IsDBNull(6) ? null : reader.GetString(6),
-            CreatedateUtc = reader.GetDateTime(7),
-            UpdatedateUtc = reader.GetDateTime(8)
+            IsActive = reader.GetBoolean(3),
+            Createdate = reader.GetDateTime(4),
+            Updatedate = reader.GetDateTime(5),
+            Createby = reader.IsDBNull(6) ? null : reader.GetString(6),
+            Updateby = reader.IsDBNull(7) ? null : reader.GetString(7),
+            CreatedateUtc = reader.GetDateTime(8),
+            UpdatedateUtc = reader.GetDateTime(9)
         };
     }
 }

@@ -72,7 +72,7 @@ const MENU = {
         if (!target || target.getAttribute('href') !== '#') return;
         event.preventDefault();
         if (!homeTemplate || !placeholderTemplate) {
-            window.location.assign('/Dashboard');
+            window.location.assign('/Dashboard?menu=' + encodeURIComponent(target.dataset.p) + '&icon=' + encodeURIComponent(target.dataset.i || 'home'));
             return;
         }
         go(target.dataset.p, target.dataset.i);
@@ -107,6 +107,15 @@ const MENU = {
         if (result.isConfirmed) logoutForm.submit();
     });
 
-    updateActiveItem(window.dashboardPageTitle || 'หน้าแรก');
-    if (window.dashboardPageTitle === 'หน้าแรก') showHome();
+    var initialMenu = new URLSearchParams(window.location.search).get('menu');
+    var initialIcon = new URLSearchParams(window.location.search).get('icon');
+    if (initialMenu && initialMenu !== 'หน้าแรก') {
+        title.textContent = initialMenu;
+        document.title = 'Newborn | ' + initialMenu;
+        updateActiveItem(initialMenu);
+        showPlaceholder(initialMenu, initialIcon || 'home');
+    } else {
+        updateActiveItem(window.dashboardPageTitle || 'หน้าแรก');
+        if (window.dashboardPageTitle === 'หน้าแรก') showHome();
+    }
 })();

@@ -7,15 +7,15 @@ public static class DatabaseMigrator
 {
     public static async Task ApplyAsync(string connectionString, CancellationToken cancellationToken = default)
     {
-        string resourceName = typeof(DatabaseMigrator).Assembly
+        string[] resourceNames = typeof(DatabaseMigrator).Assembly
             .GetManifestResourceNames()
-            .Single(name => name.EndsWith("v_1_1_1.sql", StringComparison.OrdinalIgnoreCase));
-
-        await using Stream scriptStream = typeof(DatabaseMigrator).Assembly
-            .GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException("The login migration script could not be loaded.");
-        using var reader = new StreamReader(scriptStream);
-        string script = await reader.ReadToEndAsync(cancellationToken);
+            .Where(name => Regex.IsMatch(name, @"v_\d+_\d+_\d+\.sql$", RegexOptions.IgnoreCase))
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (resourceNames.Length == 0)
+        {
+            throw new InvalidOperationException("No database migration scripts could be loaded.");
+        }
 
         var masterConnectionBuilder = new SqlConnectionStringBuilder(connectionString)
         {
@@ -24,17 +24,24 @@ public static class DatabaseMigrator
 
         await using var connection = new SqlConnection(masterConnectionBuilder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
-        string[] batches = Regex.Split(script, @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
-
-        foreach (string batch in batches)
+        foreach (string resourceName in resourceNames)
         {
-            if (string.IsNullOrWhiteSpace(batch))
-            {
-                continue;
-            }
+            await using Stream scriptStream = typeof(DatabaseMigrator).Assembly.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"The migration script '{resourceName}' could not be loaded.");
+            using var reader = new StreamReader(scriptStream);
+            string script = await reader.ReadToEndAsync(cancellationToken);
+            string[] batches = Regex.Split(script, @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
-            await using var command = new SqlCommand(batch, connection);
-            await command.ExecuteNonQueryAsync(cancellationToken);
+            foreach (string batch in batches)
+            {
+                if (string.IsNullOrWhiteSpace(batch))
+                {
+                    continue;
+                }
+
+                await using var command = new SqlCommand(batch, connection);
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
     }
 }

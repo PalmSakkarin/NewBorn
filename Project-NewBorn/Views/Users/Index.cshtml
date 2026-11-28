@@ -8,6 +8,7 @@
 }
 
 <div class="users-page">
+    @Html.AntiForgeryToken()
     <section class="users-list-card nb-list-card" id="userListPage">
         <div class="row g-3 align-items-center ubar nb-list-toolbar">
             <div class="usearch nb-list-search col-12 col-md-10">
@@ -68,18 +69,20 @@
     <tr class="urow">
         <td class="c-no" data-row-number data-hide-mobile></td>
         <td class="c-nm">
+            <span class="uav sm" data-avatar aria-hidden="true">
+                <svg class="ico" aria-hidden="true"><use href="#i-user"></use></svg>
+                <img alt="" hidden>
+            </span>
             <span class="un"><a href="#" data-edit></a></span>
         </td>
         <td class="c-un" data-username></td>
         <td class="c-st"><span class="pill" data-status></span></td>
         <td class="c-act" data-actions>
-            <button type="button" class="act nb-table-action" data-edit>
+            <button type="button" class="act nb-table-action icon-action" data-edit aria-label="แก้ไขผู้ใช้" title="แก้ไขผู้ใช้">
                 <svg class="ico" aria-hidden="true"><use href="#i-edit"></use></svg>
-                <span>แก้ไข</span>
             </button>
-            <button type="button" class="act del nb-table-action is-danger" data-delete>
+            <button type="button" class="act del nb-table-action is-danger icon-action" data-delete aria-label="ลบผู้ใช้" title="ลบผู้ใช้">
                 <svg class="ico" aria-hidden="true"><use href="#i-trash"></use></svg>
-                <span>ลบ</span>
             </button>
         </td>
     </tr>
@@ -148,6 +151,17 @@
                     <input class="form-control" id="username" autocapitalize="none" spellcheck="false" required>
                     <div class="hint">ใช้ภาษาอังกฤษ ตัวเลข . _ - ยาว 3-20 ตัว</div>
                     <div class="ferr" id="usernameError" role="alert"></div>
+                </div>
+                <div class="fld">
+                    <label for="password">รหัสผ่าน</label>
+                    <input class="form-control" id="password" type="text" autocomplete="off">
+                    <div class="hint" id="passwordHint">อย่างน้อย 6 ตัวอักษร</div>
+                    <div class="ferr" id="passwordError" role="alert"></div>
+                </div>
+                <div class="fld">
+                    <label for="confirmPassword">ยืนยันรหัสผ่าน</label>
+                    <input class="form-control" id="confirmPassword" type="text" autocomplete="off">
+                    <div class="ferr" id="confirmPasswordError" role="alert"></div>
                 </div>
             </section>
         </div>

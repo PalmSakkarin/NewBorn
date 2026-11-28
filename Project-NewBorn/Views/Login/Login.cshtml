@@ -73,7 +73,6 @@
             </main>
         </div>
     </div>
-
     <script>
         const returnUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewData["ReturnUrl"] ?? ""));
         const createLoginUrl = '@Url.Action("Create", "Login")' + (returnUrl ? `?returnUrl=${encodeURIComponent(returnUrl)}` : '');
